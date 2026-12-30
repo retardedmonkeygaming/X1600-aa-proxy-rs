@@ -1,0 +1,8 @@
+legacy = false
+udc = "13500000.usb"
+webserver = ""
+country_code = "KW"
+channel = 36
+ssid = "C2A_AP"
+wpa_passphrase = "lovec@ts"
+dhu = false

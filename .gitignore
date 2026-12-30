@@ -1,0 +1,14 @@
+# Firmware blobs (upload to GitHub Releases instead)
+release/*.c2aota
+release/*.erofs
+*.bin
+
+# Personal / runtime files
+known_devices
+*.log
+/tmp/
+
+# Python / Rust build artifacts
+__pycache__/
+*.pyc
+target/
