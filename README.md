@@ -17,7 +17,7 @@
 
 This repository packages a working port of [`aa-proxy-rs`](https://github.com/aa-proxy/aa-proxy-rs) for generic **Ingenic X1600 / AIC8800D80** wireless dongles (64 MB RAM, MIPS32).
 
-> *(NOTE! This project is currently under development, please flash on your own risk. I will not be held responsible for bricked dongles. If any major issues are faced **POST** flashing, please do open an issue for assistance. Refer to me for fuidance on how to flash if instructions seem unclear.)*
+> *(NOTE! This project is currently under development, please flash on your own risk. I will not be held responsible for bricked dongles. If any major issues are faced **POST** flashing, please do open an issue for assistance. Refer to me for guidance on how to flash if instructions seem unclear.)*
 
 > **Important Note on Base Firmware:** This build was created on top of the **CatPlay** firmware (not the factory stock firmware), though it should generally work on compatible X1600 dongles once booted into Ingenic USB BOOT recovery mode (`a108:eaef`).
 
