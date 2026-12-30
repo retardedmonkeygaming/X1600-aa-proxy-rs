@@ -156,7 +156,7 @@ X1600-aa-proxy-rs/
 ## Credits
 
 * [`aa-proxy-rs`](https://github.com/aa-proxy/aa-proxy-rs) — the Rust wireless Android Auto proxy.
-* [`x1600-aic8800d80`](https://github.com/catplay/x1600-aic8800d80) — CatPlay firmware base and recovery/flashing tools (`tools/`).
+* [`CatPlay Firmware`](https://github.com/catplay-labs/catplay/) — CatPlay firmware base and recovery/flashing tools (`tools/`).
 
 ---
 
