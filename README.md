@@ -114,6 +114,10 @@ python3 tools/wizard.py --already-fel --ota custom-aa-v4.c2aota --keep-persist
    ```text
    ID 18d1:2d00 Google Inc. Android Open Accessory device (accessory)
    ```
+5. *(Mandatory)* Please edit config.toml according to your desired WPA Passphrase and country_code.
+   ```text
+   ssh root@192.168.50.2 "sed -i 's/^wpa_passphrase.*/wpa_passphrase = \"YOUR_PASSWORD\"/; s/^country_code.*/country_code = \"US\"/' /etc/aa-proxy-rs/config.toml && reboot"
+   ```
 
 ---
 
