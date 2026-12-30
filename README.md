@@ -38,7 +38,9 @@ This repository packages a working port of [`aa-proxy-rs`](https://github.com/aa
 | **Root Filesystem** | EROFS (read-only, LZ4HC compressed) |
 | **Persistent Storage** | JFFS2 (`mtd2`) with UBIFS fallback |
 
-> **IMPORTANT!** If you are unsure whether your dongle is supported, remove the plastic casing *CAREFULLY* and look for a **Black Chip** surrounded by another *8-pin* chip. If it says *X1600/X1600-E* expect it to work.
+> **IMPORTANT!** If you are unsure whether your dongle is supported, carefully remove the plastic casing and look for the two main chips on the PCB:
+    - SoC: Must say X1600E (64 MB RAM) or X1600HN (128 MB RAM). The plain X1600 only has 32 MB RAM and likely won't have enough memory for this build.
+    - Wi-Fi/BT chip: Look for AIC8800D80 (usually right next to the antenna trace). If it has a different wireless chip, Wi-Fi/Bluetooth probably won't work with this image.
 ---
 
 ## How It Was Made (The Two Critical Fixes)
