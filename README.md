@@ -1,6 +1,6 @@
 <div align="center">
 
-# X1600 \`aa-proxy-rs\`
+# X1600 `aa-proxy-rs`
 
 **Open-source Wireless Android Auto on generic Ingenic X1600 (MIPS32) + AIC8800D80 dongles**
 
@@ -15,9 +15,13 @@
 
 ## Overview
 
-A working port and repackaged firmware image of [\`aa-proxy-rs\`](https://github.com/aa-proxy/aa-proxy-rs) for generic **Ingenic X1600 / AIC8800D80** wireless dongles (including unbranded clones running Carlinkit's Linux/EROFS stack).
+This repository packages a working port of [`aa-proxy-rs`](https://github.com/aa-proxy/aa-proxy-rs) for generic **Ingenic X1600 / AIC8800D80** wireless dongles (64 MB RAM, MIPS32).
 
-The proprietary \`catplay_c2a\` stack and \`g_iphone.ko\` module are replaced with a lean, cross-compiled \`mipsel-unknown-linux-musl\` build of \`aa-proxy-rs\`—giving you full SSH access, transparent logs, and customizable wireless Android Auto.
+> **Important Note on Base Firmware:** This build was created on top of the **CatPlay** firmware (not the factory stock firmware), though it should generally work on compatible X1600 dongles once booted into Ingenic USB BOOT recovery mode (`a108:eaef`).
+
+### Known Limitations
+* **WebUI does not work** (`webserver = ""` in `config.toml`). Configuration must be done by editing `/etc/aa-proxy-rs/config.toml` over SSH or rebuilding the EROFS image.
+* Not all dongles are Carlinkit-branded, and some units have different internal layouts or IP addresses.
 
 ---
 
@@ -25,121 +29,137 @@ The proprietary \`catplay_c2a\` stack and \`g_iphone.ko\` module are replaced wi
 
 | Component | Details |
 | :--- | :--- |
-| **SoC / Architecture** | Ingenic X1600 (\`mipsel-unknown-linux-musl\`, MIPS32) |
+| **SoC / Architecture** | Ingenic X1600 (`mipsel-unknown-linux-musl`, MIPS32) |
 | **Wi-Fi / Bluetooth** | AIC8800D80 (SDIO) |
 | **Memory** | 64 MB RAM (~55 MB usable, ~19 MB free under load) |
-| **USB Controller** | \`dwc2\` (\`13500000.usb\`) with USB FunctionFS (AOA 2.0) |
-| **Root Filesystem** | EROFS (read-only, compressed with LZ4HC) |
-| **Persistent Storage** | JFFS2 (\`mtd2\`) with UBIFS fallback |
+| **USB Controller** | `dwc2` (`13500000.usb`) with USB FunctionFS (AOA 2.0) |
+| **Root Filesystem** | EROFS (read-only, LZ4HC compressed) |
+| **Persistent Storage** | JFFS2 (`mtd2`) with UBIFS fallback |
 
 ---
 
-## The Two Fixes That Made It Work
+## How It Was Made (The Two Critical Fixes)
 
-If you are porting \`aa-proxy-rs\` to an X1600 dongle from scratch, two things will block USB enumeration out of the box:
+Getting `aa-proxy-rs` to enumerate properly on an X1600 dongle required two fixes on top of the CatPlay base firmware:
 
-1. **Disable \`g_iphone.ko\`**  
-   The stock firmware loads \`g_iphone.ko\` early in boot, which hogs \`13500000.usb\` and prevents FunctionFS (\`configfs\`) from binding the Android Open Accessory gadget (\`18d1:2d00\`).
+1. **Disable `g_iphone.ko`**  
+   The base firmware loads `g_iphone.ko` early in boot, which occupies `13500000.usb` and stops FunctionFS (`configfs`) from binding the Android Open Accessory gadget (`18d1:2d00`).
 
-2. **Force the USB Role Switch to \`device\`**  
-   Without \`g_iphone.ko\` loaded, the \`dwc2\` port stays in \`role = none\`, causing the kernel to refuse D+ pull-up with:
-   \`\`\`text
+2. **Force the USB Role Switch to `device`**  
+   Without `g_iphone.ko`, the `dwc2` port stays in `role = none`, causing the kernel to reject D+ pull-up with:
+   ```text
    dwc2 13500000.usb: dwc2_hsotg_core_connect: lack of BSESVLD
-   \`\`\`
-   Adding this line to \`/etc/init.d/catplay\` before launching \`aa-proxy-rs\` resolves it automatically on every cold boot:
-   \`\`\`sh
+   ```
+   Adding this to `/etc/init.d/catplay` before starting `aa-proxy-rs` fixes it persistently across cold boots:
+   ```sh
    [ -e /sys/class/usb_role/13500000.usb-role-switch/role ] && echo device > /sys/class/usb_role/13500000.usb-role-switch/role
-   \`\`\`
+   ```
 
 ---
 
-## Repository Structure
+## Flashing Guide
 
-\`\`\`text
-X1600-aa-proxy-rs/
-├── binaries/
-│   └── aa-proxy-rs-mipsel    # Cross-compiled MIPS32 binary
-├── configs/
-│   ├── catplay.init          # Patched /etc/init.d/catplay (usb_role fix)
-│   ├── config.toml           # Working aa-proxy-rs config (dhu = false)
-│   └── mtd1.its              # FIT image definition for mkimage
-├── scripts/
-│   └── build_ota.py          # Packs boot0 + FIT + persist.jffs2 into .c2aota
-└── release/                  # Local only (gitignored) — attach to GitHub Releases
-    ├── custom-aa-v4.c2aota
-    └── rootfs-clean.erofs
-\`\`\`
+> Download `custom-aa-v4.c2aota` (and optionally `x1600-flash-tools.zip`) from the **Releases** page.
 
----
+### Step 1: Check Your Dongle's IP Address
+Before flashing, check which IP your dongle uses on USB (commonly `192.168.50.2` on CatPlay/Carlinkit firmware, though it can differ on other dongles). You can verify via your network settings or `ip addr` / `ipconfig` while connected to the dongle's Wi-Fi (`C2A_AP`) or USB network interface.
 
-## Quick Start: Flashing the OTA Image
+### Step 2: Enter Ingenic USB BOOT Recovery Mode (`a108:eaef`)
+You have two options depending on your hardware:
 
-> **Note:** Grab \`custom-aa-v4.c2aota\` from the **Releases** page (excluded from Git history due to size).
+* **Option A — Hardware button:** Some X1600 dongles have a physical recovery/boot button inside the casing. Open the shell to check if your board has one, hold it while plugging into USB, and it will drop directly into USB BOOT mode.
+* **Option B — Over SSH:** If your board has no button and is running CatPlay/SSH, replace `192.168.50.2` with your dongle's IP:
+  ```sh
+  ssh root@192.168.50.2 'carlinkit_otalib usboot'
+  ```
+  *(Fallback if `carlinkit_otalib` is not available:)*
+  ```sh
+  ssh root@192.168.50.2 'devmem 0x100000cc 32 0x42575302; echo wdt > /proc/jz/reset/reset'
+  ```
 
-1. **Boot the dongle into Ingenic USB BOOT recovery mode (\`a108:eaef\`)**  
-   Over SSH on the running dongle:
-   \`\`\`sh
-   ssh root@192.168.50.2 'carlinkit_otalib usboot'
-   \`\`\`
-   *(Fallback if \`carlinkit_otalib\` is missing:)*
-   \`\`\`sh
-   ssh root@192.168.50.2 'devmem 0x100000cc 32 0x42575302; echo wdt > /proc/jz/reset/reset'
-   \`\`\`
+### Step 3: Verify USB BOOT Mode
 
-2. **Verify recovery mode on your host PC:**
-   \`\`\`sh
-   lsusb | grep -i a108
-   # Expected: ID a108:eaef Ingenic Semiconductor Co.,Ltd Ingenic USB BOOT DEVICE
-   \`\`\`
+* **Linux:**
+  ```sh
+  lsusb | grep -i a108
+  # Expected: ID a108:eaef Ingenic Semiconductor Co.,Ltd Ingenic USB BOOT DEVICE
+  ```
+* **Windows (using WSL2 + `usbipd-win`):**
+  ```powershell
+  usbipd list
+  ```
+  Look for `a108:eaef` (Ingenic USB BOOT DEVICE), then bind and attach it to WSL2:
+  ```powershell
+  usbipd bind --busid <BUSID>
+  usbipd attach --wsl --busid <BUSID>
+  ```
+  Once attached, run the flashing command below inside your WSL2 terminal.
 
-3. **Flash while preserving persistent storage:**
-   \`\`\`sh
-   python3 wizard.py --already-fel --ota custom-aa-v4.c2aota --keep-persist
-   \`\`\`
+### Step 4: Flash the Image
+Using the flashing tools in `tools/`:
+```sh
+python3 tools/wizard.py --already-fel --ota custom-aa-v4.c2aota --keep-persist
+```
+*(If flashing from a fresh CatPlay setup, you can run `tools/wizard.py` directly once the dongle is in USB BOOT mode.)*
 
-4. **First boot & pairing:**
-   * Wait ~30–35 seconds for Wi-Fi (\`C2A_AP\`) and Bluetooth (\`aa-proxy\`) to come up.
-   * Pair your phone to **\`aa-proxy\`** over Bluetooth and accept the Android Auto prompt.
-   * Check that the role switch persisted:
-     \`\`\`sh
-     ssh root@192.168.50.2 'cat /sys/class/usb_role/13500000.usb-role-switch/role'
-     # Expected: device
-     \`\`\`
+### Step 5: First Boot & Verification
+1. Wait **~30–35 seconds** for Wi-Fi (`C2A_AP`) and Bluetooth (`aa-proxy`) to start.
+2. Pair your phone to **`aa-proxy`** over Bluetooth and accept the Android Auto prompt.
+3. *(Optional)* Verify the USB role-switch persisted over SSH:
+   ```sh
+   ssh root@192.168.50.2 'cat /sys/class/usb_role/13500000.usb-role-switch/role'
+   # Expected: device
+   ```
+4. *(Optional)* On Linux, after your phone finishes the Bluetooth/Wi-Fi handshake, `lsusb` should show:
+   ```text
+   ID 18d1:2d00 Google Inc. Android Open Accessory device (accessory)
+   ```
 
 ---
 
 ## Rebuilding from Source
 
-\`\`\`sh
-# 1. Repack EROFS rootfs
+```sh
+# 1. Repack the EROFS rootfs
 mkfs.erofs -zlz4hc,12 -C65536 -E fragments,dedupe --all-root rootfs-clean.erofs /tmp/erofs_build
 
-# 2. Wrap kernel + DTB + rootfs into FIT image
+# 2. Wrap kernel + DTB + rootfs into a FIT image
 mkimage -f configs/mtd1.its -E -B 0x1000 mtd1-fit-v4.bin
 
-# 3. Build flashable .c2aota package
+# 3. Build the flashable .c2aota package
 python3 scripts/build_ota.py boot0.bin mtd1-fit-v4.bin persist.jffs2 release/custom-aa-v4.c2aota
-\`\`\`
+```
 
 ---
 
-## Verification Status
+## Repository Structure
 
-- [x] \`dhu = false\` production config verified
-- [x] Cold-boot USB role-switch (\`device\`) persists automatically
-- [x] USB FunctionFS (\`18d1:2d00\` Google Accessory) enumerates on Linux after BT/Wi-Fi handshake
-- [x] Desktop Head Unit (DHU) session verified
-- [x] End-to-end wireless Android Auto tested in a real car
+```text
+X1600-aa-proxy-rs/
+├── binaries/
+│   └── aa-proxy-rs-mipsel    # Cross-compiled MIPS32 binary
+├── configs/
+│   ├── catplay.init          # Patched /etc/init.d/catplay (usb_role fix)
+│   ├── config.toml           # Working aa-proxy-rs config (dhu = false, webserver = "")
+│   └── mtd1.its              # FIT image definition for mkimage
+├── scripts/
+│   └── build_ota.py          # Packs boot0 + FIT + persist.jffs2 into .c2aota
+├── tools/                    # Recovery & flashing utilities (CatPlay / Carlinkit X1600 tools)
+└── release/                  # Local only (gitignored) — uploaded to GitHub Releases
+    ├── custom-aa-v4.c2aota
+    ├── rootfs-clean.erofs
+    └── x1600-flash-tools.zip
+```
 
 ---
 
 ## Credits
 
-* [\`aa-proxy-rs\`](https://github.com/aa-proxy/aa-proxy-rs) — the Rust wireless Android Auto proxy making this possible.
-* [\`x1600-aic8800d80\`](https://github.com/catplay/x1600-aic8800d80) — recovery and flashing utilities (\`wizard.py\`).
+* [`aa-proxy-rs`](https://github.com/aa-proxy/aa-proxy-rs) — the Rust wireless Android Auto proxy.
+* [`x1600-aic8800d80`](https://github.com/catplay/x1600-aic8800d80) — CatPlay firmware base and recovery/flashing tools (`tools/`).
 
 ---
 
 ## Disclaimer
 
-This firmware is provided as-is for educational and interoperability purposes. Flashing custom images always carries a risk of bricking hardware—make sure you know how to enter \`a108:eaef\` recovery mode before modifying your device.
+This firmware is provided as-is for educational and interoperability purposes. Flashing custom firmware carries a risk of bricking hardware—make sure you know how to enter `a108:eaef` USB BOOT recovery mode before modifying your device.
