@@ -67,7 +67,24 @@ Getting `aa-proxy-rs` to enumerate properly on an X1600 dongle required two fixe
 > Download `custom-aa-v4.c2aota` (and optionally `x1600-flash-tools.zip`) from the **Releases** page.
 
 ### Step 1: Check Your Dongle's IP Address
-Before flashing, check which IP your dongle uses on USB (commonly `192.168.50.2` on CatPlay/Carlinkit firmware, though it can differ on other dongles). You can verify via your network settings or `ip addr` / `ipconfig` while connected to the dongle's Wi-Fi (`C2A_AP`) or USB network interface.
+Before flashing, check which IP your dongle uses on USB (commonly `192.168.50.2` on CatPlay/Carlinkit firmware, though it can differ on other dongles). You can verify via your network settings or `ip addr` / `ipconfig` while connected to the dongle's Wi-Fi (`C2A_AP`/`WirelessDongle-XXXX`/`etc`) or USB network interface.
+
+### Step 1.5: Back Up Your Original Flash (Highly Recommended)
+Before flashing anything, dump your dongle's current MTD partitions over SSH to your computer. If a flash ever fails or you want to revert to stock/CatPlay, you can restore these backups via USB BOOT mode.
+
+1. First, check your dongle's partition layout:
+   ```sh
+   ssh root@<your-ip> 'cat /proc/mtd'
+
+2. Dump each partition (mtd0, mtd1, mtd2, etc.) directly to your computer:
+
+    ```sh
+    mkdir -p x1600-backup
+    ssh root@<your-ip> 'cat /dev/mtd0ro' > x1600-backup/mtd0.bin
+    ssh root@<your-ip> 'cat /dev/mtd1ro' > x1600-backup/mtd1.bin
+    ssh root@<your-ip> 'cat /dev/mtd2ro' > x1600-backup/mtd2.bin
+
+> (If cat /proc/mtd shows additional partitions like mtd3, back those up the same way.)
 
 ### Step 2: Enter Ingenic USB BOOT Recovery Mode (`a108:eaef`)
 You have two options depending on your hardware:
@@ -75,11 +92,11 @@ You have two options depending on your hardware:
 * **Option A — Hardware button:** Some X1600 dongles have a physical recovery/boot button inside the casing. Open the shell to check if your board has one, hold it while plugging into USB, and it will drop directly into USB BOOT mode.
 * **Option B — Over SSH:** If your board has no button and is running CatPlay/SSH, replace `192.168.50.2` with your dongle's IP:
   ```sh
-  ssh root@192.168.50.2 'carlinkit_otalib usboot'
+  ssh root@<your-ip> 'carlinkit_otalib usboot'
   ```
   *(Fallback if `carlinkit_otalib` is not available:)*
   ```sh
-  ssh root@192.168.50.2 'devmem 0x100000cc 32 0x42575302; echo wdt > /proc/jz/reset/reset'
+  ssh root@<your-ip> 'devmem 0x100000cc 32 0x42575302; echo wdt > /proc/jz/reset/reset'
   ```
 
 ### Step 3: Verify USB BOOT Mode
@@ -110,7 +127,7 @@ python3 tools/wizard.py --already-fel --ota custom-aa-v4.c2aota --keep-persist
 ### Step 5: First Boot & Verification
 1. Wait **~30–35 seconds** for Wi-Fi (`C2A_AP`) and Bluetooth (`aa-proxy`) to start.
 2. Pair your phone to **`aa-proxy`** over Bluetooth and accept the Android Auto prompt.
-3. *(Optional)* Verify the USB role-switch persisted over SSH:
+3. *(Optional)* Verify the USB role-switch persisted over SSH (the IP address will most likely become `192.168.50.2`):
    ```sh
    ssh root@192.168.50.2 'cat /sys/class/usb_role/13500000.usb-role-switch/role'
    # Expected: device
